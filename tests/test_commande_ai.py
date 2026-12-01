@@ -14,11 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import commande_ai  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _public_dns(monkeypatch):
+    """Resolve every test host to a public address, without network access."""
+    monkeypatch.setattr(commande_ai, "_resolve_host", lambda host: {"93.184.216.34"})
+
+
 class FakeResponse:
-    def __init__(self, content=b"", content_type="image/png", status=200):
+    def __init__(self, content=b"", content_type="image/png", status=200, location=None):
         self.content = content
         self.headers = {"Content-Type": content_type}
+        if location:
+            self.headers["Location"] = location
         self.status_code = status
+        self.is_redirect = location is not None
         self.closed = False
 
     def raise_for_status(self):
@@ -54,6 +63,64 @@ def test_download_image_has_timeout(monkeypatch):
     assert commande_ai.download_image("https://example.test/image.png") == _png_bytes()
     assert seen["timeout"] == commande_ai.IMAGE_FETCH_TIMEOUT
     assert seen["stream"] is True
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1/x.png",
+    "http://169.254.169.254/latest/x.png",
+    "http://192.168.1.109:3000/x.png",
+    "file:///etc/passwd",
+])
+def test_download_image_rejects_non_public_targets(monkeypatch, url):
+    monkeypatch.setattr(commande_ai, "_resolve_host", lambda host: {host})
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: pytest.fail("must not fetch"))
+    with pytest.raises(ValueError):
+        commande_ai.download_image(url)
+
+
+def test_download_image_checks_redirect_targets(monkeypatch):
+    def resolve(host):
+        return {"10.0.0.5"} if host == "internal.test" else {"93.184.216.34"}
+
+    monkeypatch.setattr(commande_ai, "_resolve_host", resolve)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        assert kwargs["allow_redirects"] is False
+        return FakeResponse(status=302, location="http://internal.test/secret.png")
+
+    monkeypatch.setattr(commande_ai.requests, "get", fake_get)
+    with pytest.raises(ValueError):
+        commande_ai.download_image("https://example.test/a.png")
+    assert calls == ["https://example.test/a.png"]
+
+
+def test_download_image_enforces_overall_deadline(monkeypatch):
+    clock = iter([0] + [100] * 10)
+    monkeypatch.setattr(commande_ai.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(b"x" * 10, "image/png"))
+    with pytest.raises(ValueError):
+        commande_ai.download_image("https://example.test/slow.png", deadline=30)
+
+
+def test_download_image_accepts_octet_stream(monkeypatch):
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(_png_bytes(), "application/octet-stream"))
+    assert commande_ai.download_image("https://example.test/scan.png") == _png_bytes()
+
+
+def test_improve_image_quality_rejects_huge_images(monkeypatch):
+    monkeypatch.setattr(commande_ai, "MAX_IMAGE_PIXELS", 10)
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(_png_bytes()))
+    with pytest.raises(ValueError):
+        commande_ai.improve_image_quality("https://example.test/big.png")
+
+
+def test_load_discord_token_invalid_json(tmp_path):
+    secrets = tmp_path / "secrets.json"
+    secrets.write_text("{oops", encoding="utf-8")
+    with pytest.raises(ValueError):
+        commande_ai._load_discord_token(secrets)
 
 
 def test_download_image_rejects_non_image(monkeypatch):
@@ -175,7 +242,6 @@ def test_load_discord_token_missing_file(tmp_path):
         commande_ai._load_discord_token(tmp_path / "missing.json")
 
 
-# --- tests from master ---
 mod = commande_ai
 
 

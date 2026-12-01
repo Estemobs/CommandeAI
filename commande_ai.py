@@ -3,7 +3,11 @@ import asyncio
 import json
 import requests
 import io
+import ipaddress
+import socket
+import time
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit
 
 import cv2
 import numpy as np
@@ -28,7 +32,11 @@ IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 DISCORD_CHAR_LIMIT = 1900
 
 IMAGE_FETCH_TIMEOUT = 15
+IMAGE_FETCH_DEADLINE = 30  # total seconds for one download, redirects included
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000  # rejects decompression bombs before decoding
+MAX_REDIRECTS = 3
+ALLOWED_CONTENT_TYPES = ("application/octet-stream",)  # plus any image/*
 
 _EASYOCR_READER = None
 
@@ -140,27 +148,62 @@ def split_into_chunks(text, limit=DISCORD_CHAR_LIMIT):
     return chunks
 
 
+def _resolve_host(host):
+    """Return every IP address the host name resolves to."""
+    return {info[4][0] for info in socket.getaddrinfo(host, None)}
+
+
+def _check_public_url(url):
+    """Reject non-HTTP URLs and hosts that resolve to non-public addresses (SSRF)."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("Seuls les liens http(s) sont acceptés.")
+    try:
+        addresses = _resolve_host(parts.hostname)
+    except OSError:
+        raise ValueError("Hôte introuvable.") from None
+    for address in addresses:
+        if not ipaddress.ip_address(address.split("%", 1)[0]).is_global:
+            raise ValueError("Adresse non autorisée.")
+
+
 def download_image(
     image_url,
     *,
     timeout=IMAGE_FETCH_TIMEOUT,
     max_bytes=MAX_IMAGE_BYTES,
+    deadline=IMAGE_FETCH_DEADLINE,
 ):
-    """Télécharge une image avec timeout et limite de taille."""
-    with requests.get(image_url, timeout=timeout, stream=True) as response:
-        response.raise_for_status()
+    """Download an image with a size cap, an overall deadline and SSRF checks.
 
-        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-        if not content_type.startswith("image/"):
-            raise ValueError("L'URL ne pointe pas vers une image.")
-
-        data = bytearray()
-        for chunk in response.iter_content(chunk_size=64 * 1024):
-            if not chunk:
+    Redirects are followed manually so that every hop is checked.
+    """
+    stop_at = time.monotonic() + deadline
+    url = image_url
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_public_url(url)
+        with requests.get(url, timeout=timeout, stream=True, allow_redirects=False) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers.get("Location", ""))
                 continue
-            data.extend(chunk)
-            if len(data) > max_bytes:
-                raise ValueError("Image trop volumineuse.")
+            response.raise_for_status()
+
+            content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if not (content_type.startswith("image/") or content_type in ALLOWED_CONTENT_TYPES):
+                raise ValueError("L'URL ne pointe pas vers une image.")
+
+            data = bytearray()
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if time.monotonic() > stop_at:
+                    raise ValueError("Téléchargement trop long.")
+                if not chunk:
+                    continue
+                data.extend(chunk)
+                if len(data) > max_bytes:
+                    raise ValueError("Image trop volumineuse.")
+            break
+    else:
+        raise ValueError("Trop de redirections.")
 
     if not data:
         raise ValueError("L'image téléchargée est vide.")
@@ -168,13 +211,19 @@ def download_image(
 
 
 def _is_expected_response(message, author, channel):
-    """N'accepte que la réponse du même auteur dans le même salon."""
+    """Accept only the answer from the same author in the same channel."""
     return message.author == author and message.channel == channel
 
 
 # Fonction pour améliorer la qualité de l'image
 def improve_image_quality(image_url):
     image_bytes = download_image(image_url)
+    try:
+        width, height = Image.open(io.BytesIO(image_bytes)).size
+    except Exception:
+        raise ValueError("L'image téléchargée est illisible.") from None
+    if width * height > MAX_IMAGE_PIXELS:
+        raise ValueError("Image trop grande.")
     img = np.array(bytearray(image_bytes), dtype=np.uint8)
     img = cv2.imdecode(img, cv2.IMREAD_COLOR)
     if img is None:
@@ -270,14 +319,22 @@ async def devoir(ctx):
         return await ctx.send("Vous n'avez pas envoyé d'image dans le délai imparti.")
 
 
-def _load_discord_token(path="secrets.json"):
-    """Charge le token Discord sans effet de bord à l'import du module."""
-    secrets_path = Path(path)
+def _load_discord_token(path=None):
+    """Load the Discord token without side effects at import time.
+
+    The default path is next to this script, so the bot can be started from
+    any working directory (systemd, cron).
+    """
+    secrets_path = Path(path) if path else Path(__file__).resolve().parent / "secrets.json"
     try:
         with secrets_path.open("r", encoding="utf-8") as file:
             secrets = json.load(file)
     except FileNotFoundError:
         raise FileNotFoundError(f"Fichier de secrets introuvable: {secrets_path}") from None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{secrets_path} n'est pas un JSON valide : {exc}") from None
+    if not isinstance(secrets, dict):
+        raise ValueError(f"{secrets_path} doit contenir un objet JSON.")
 
     token = secrets.get("discord_bot_token")
     if not token:
@@ -285,13 +342,10 @@ def _load_discord_token(path="secrets.json"):
     return token
 
 
-# Démarrage du bot avec token
 async def start_bot():
-    await client.start(_load_discord_token())
-
-
-async def stop_bot():
-    await client.logout()
+    """Run the bot; the client and its HTTP session are closed on exit."""
+    async with client:
+        await client.start(_load_discord_token())
 
 
 if __name__ == "__main__":
