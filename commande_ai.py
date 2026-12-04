@@ -18,13 +18,12 @@ from discord.ext import commands
 from g4f.client import AsyncClient as AIAsyncClient
 
 # Providers g4f essayes en priorite pour eviter toute cle API.
+# Checked live on 2026-12-04 with g4f 9: only these answer without an account.
+# (OperaAria 401, Qwen captcha, TeachAnything 403, Perplexity returns a sign-up notice.)
 NO_KEY_PROVIDERS = [
-    "PollinationsAI",
-    "OperaAria",
-    "Perplexity",
-    "Qwen",
-    "WeWordle",
-    "TeachAnything",
+    "Yqcloud",
+    "G4FSpace",
+    "Pollinations",  # named PollinationsAI before g4f 9; now needs proof-of-work credits
 ]
 
 # Extensions de fichiers acceptees comme image.

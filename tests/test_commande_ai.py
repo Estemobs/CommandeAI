@@ -347,3 +347,10 @@ def test_download_image_caps_hop_timeout_to_remaining_time(monkeypatch):
     monkeypatch.setattr(commande_ai.requests, "get", fake_get)
     commande_ai.download_image("https://example.test/a.png", deadline=30, timeout=15)
     assert seen["timeout"] == 5
+
+
+def test_no_key_providers_exist_in_g4f():
+    import g4f
+
+    missing = [name for name in commande_ai.NO_KEY_PROVIDERS if not hasattr(g4f.Provider, name)]
+    assert not missing, f"providers removed from g4f: {missing}"
