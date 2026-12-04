@@ -64,7 +64,7 @@ Aucun ticket fonctionnel ouvert ; les mises à jour de dépendances sont automat
 
 ## Limites connues
 
-- Le bot repose sur [`g4f`](https://github.com/xtekky/gpt4free) avec des providers gratuits non officiels (PollinationsAI, OperaAria, Perplexity, etc.). Aucun de ces providers n'est garanti stable : ils peuvent changer ou cesser de fonctionner sans préavis. Aucun token OpenAI n'est requis, mais la disponibilité des réponses IA en dépend.
+- Le bot repose sur [`g4f`](https://github.com/xtekky/gpt4free) avec des providers gratuits non officiels (Yqcloud, G4FSpace, Pollinations — vérifiés le 4 décembre 2026). Aucun de ces providers n'est garanti stable : ils peuvent changer ou cesser de fonctionner sans préavis. Aucun token OpenAI n'est requis, mais la disponibilité des réponses IA en dépend.
 - Le bot demande `discord.Intents.all()`. Certains intents sont **privilégiés** côté Discord (notamment *Message Content Intent*). Activez-les dans le [Portail développeur Discord](https://discord.com/developers/applications) si le bot ne reçoit pas le contenu des messages.
 
 ## Contribution
