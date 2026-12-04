@@ -97,7 +97,7 @@ def test_download_image_checks_redirect_targets(monkeypatch):
 
 
 def test_download_image_enforces_overall_deadline(monkeypatch):
-    clock = iter([0] + [100] * 10)
+    clock = iter([0, 0] + [100] * 10)  # start, first hop check, then past the deadline in the body
     monkeypatch.setattr(commande_ai.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(b"x" * 10, "image/png"))
     with pytest.raises(ValueError):
@@ -280,3 +280,70 @@ def test_image_extensions_contains_common():
     assert ".png" in mod.IMAGE_EXTENSIONS
     assert ".jpg" in mod.IMAGE_EXTENSIONS
     assert ".jpeg" in mod.IMAGE_EXTENSIONS
+
+
+def test_download_image_pins_validated_address(monkeypatch):
+    seen = {}
+
+    def fake_get(url, **kwargs):
+        seen["pins"] = dict(commande_ai._PINNED_HOSTS.hosts)
+        return FakeResponse(_png_bytes())
+
+    monkeypatch.setattr(commande_ai.requests, "get", fake_get)
+    commande_ai.download_image("https://Example.test./a.png")
+    assert seen["pins"] == {"example.test": "93.184.216.34"}
+    assert commande_ai._PINNED_HOSTS.hosts is None, "pin cleared after the request"
+
+
+def test_pinned_connection_uses_validated_ip_and_refuses_others(monkeypatch):
+    opened = []
+    monkeypatch.setattr(commande_ai, "_original_create_connection", lambda address, *a, **k: opened.append(address) or "sock")
+    commande_ai._PINNED_HOSTS.hosts = {"example.test": "93.184.216.34"}
+    try:
+        assert commande_ai._pinned_create_connection(("EXAMPLE.test", 443)) == "sock"
+        assert opened == [("93.184.216.34", 443)], "DNS answer of the check is reused, never re-resolved"
+        with pytest.raises(OSError):
+            commande_ai._pinned_create_connection(("proxy.local", 3128))  # proxy or rebinding target
+    finally:
+        commande_ai._PINNED_HOSTS.hosts = None
+    commande_ai._pinned_create_connection(("other.test", 80))
+    assert opened[-1] == ("other.test", 80), "no pin outside a download"
+
+
+def test_download_image_rejects_empty_redirect(monkeypatch):
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(status=302, location=" "))
+    with pytest.raises(ValueError, match="Redirection invalide"):
+        commande_ai.download_image("https://example.test/a.png")
+
+
+def test_download_image_limits_redirects(monkeypatch):
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        return FakeResponse(status=302, location=f"/hop{len(calls)}")
+
+    monkeypatch.setattr(commande_ai.requests, "get", fake_get)
+    with pytest.raises(ValueError, match="Trop de redirections"):
+        commande_ai.download_image("https://example.test/a.png")
+    assert len(calls) == commande_ai.MAX_REDIRECTS + 1
+
+
+def test_download_image_rejects_redirect_to_other_scheme(monkeypatch):
+    monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(status=302, location="file:///etc/passwd"))
+    with pytest.raises(ValueError, match="http"):
+        commande_ai.download_image("https://example.test/a.png")
+
+
+def test_download_image_caps_hop_timeout_to_remaining_time(monkeypatch):
+    clock = iter([0, 25] + [25] * 10)
+    monkeypatch.setattr(commande_ai.time, "monotonic", lambda: next(clock))
+    seen = {}
+
+    def fake_get(url, **kwargs):
+        seen["timeout"] = kwargs["timeout"]
+        return FakeResponse(_png_bytes())
+
+    monkeypatch.setattr(commande_ai.requests, "get", fake_get)
+    commande_ai.download_image("https://example.test/a.png", deadline=30, timeout=15)
+    assert seen["timeout"] == 5

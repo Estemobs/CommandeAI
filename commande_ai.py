@@ -5,12 +5,14 @@ import requests
 import io
 import ipaddress
 import socket
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import cv2
 import numpy as np
+import urllib3.util.connection
 from PIL import Image
 from discord.ext import commands
 from g4f.client import AsyncClient as AIAsyncClient
@@ -153,8 +155,15 @@ def _resolve_host(host):
     return {info[4][0] for info in socket.getaddrinfo(host, None)}
 
 
+def _normalize_host(host):
+    return (host or "").strip("[]").rstrip(".").lower()
+
+
 def _check_public_url(url):
-    """Reject non-HTTP URLs and hosts that resolve to non-public addresses (SSRF)."""
+    """Reject non-HTTP URLs and hosts that resolve to non-public addresses (SSRF).
+
+    Returns (host, address): the connection must then go to that exact address.
+    """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("Seuls les liens http(s) sont acceptés.")
@@ -162,9 +171,33 @@ def _check_public_url(url):
         addresses = _resolve_host(parts.hostname)
     except OSError:
         raise ValueError("Hôte introuvable.") from None
+    if not addresses:
+        raise ValueError("Hôte introuvable.")
     for address in addresses:
         if not ipaddress.ip_address(address.split("%", 1)[0]).is_global:
             raise ValueError("Adresse non autorisée.")
+    return _normalize_host(parts.hostname), sorted(addresses)[0]
+
+
+# DNS pinning: while a download runs, sockets may only open to the address that
+# _check_public_url validated for that host. A second DNS answer (rebinding) or an
+# environment proxy is never used. Thread-local because downloads run in to_thread.
+_PINNED_HOSTS = threading.local()
+_original_create_connection = urllib3.util.connection.create_connection
+
+
+def _pinned_create_connection(address, *args, **kwargs):
+    pins = getattr(_PINNED_HOSTS, "hosts", None)
+    if pins is not None:
+        host, port = address[0], address[1]
+        pinned = pins.get(_normalize_host(host))
+        if pinned is None:
+            raise OSError(f"Connexion refusée vers un hôte non vérifié : {host}")
+        address = (pinned, port)
+    return _original_create_connection(address, *args, **kwargs)
+
+
+urllib3.util.connection.create_connection = _pinned_create_connection
 
 
 def download_image(
@@ -181,10 +214,21 @@ def download_image(
     stop_at = time.monotonic() + deadline
     url = image_url
     for _ in range(MAX_REDIRECTS + 1):
-        _check_public_url(url)
-        with requests.get(url, timeout=timeout, stream=True, allow_redirects=False) as response:
+        remaining = stop_at - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("Téléchargement trop long.")
+        host, address = _check_public_url(url)
+        _PINNED_HOSTS.hosts = {host: address}
+        try:
+            response = requests.get(url, timeout=min(timeout, remaining), stream=True, allow_redirects=False)
+        finally:
+            _PINNED_HOSTS.hosts = None
+        with response:
             if response.is_redirect:
-                url = urljoin(url, response.headers.get("Location", ""))
+                location = (response.headers.get("Location") or "").strip()
+                if not location:
+                    raise ValueError("Redirection invalide.")
+                url = urljoin(url, location)
                 continue
             response.raise_for_status()
 
@@ -259,9 +303,9 @@ async def devoir(ctx):
             image_url = attachment.url
             print(f"Image attachée : {image_url}")  # Pour le débogage
         elif message.content:
-            image_url = message.content.strip()
+            image_url = message.content.strip().strip("<>")  # Discord wraps links as <url> to hide the preview
             print(f"Lien de l'image : {image_url}")  # Pour le débogage
-            if not any(image_url.lower().endswith(ext) for ext in IMAGE_EXTENSIONS):
+            if not urlsplit(image_url).path.lower().endswith(IMAGE_EXTENSIONS):
                 return await ctx.send("Veuillez envoyer une image ou un lien vers une image valide.")
         else:
             print("Aucune image ou lien trouvé")  # Pour le débogage
