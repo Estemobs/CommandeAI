@@ -152,7 +152,7 @@ def test_download_image_rejects_oversized_payload(monkeypatch):
         lambda *args, **kwargs: FakeResponse(b"x" * 64, "image/png"),
     )
 
-    with pytest.raises(ValueError, match="volumineuse"):
+    with pytest.raises(ValueError, match="too large"):
         commande_ai.download_image("https://example.test/big.png", max_bytes=32)
 
 
@@ -221,7 +221,7 @@ def test_display_text_handles_empty_text():
 
     asyncio.run(commande_ai.display_text(ctx, "   "))
 
-    ctx.send.assert_awaited_once_with("Aucun texte détecté dans l'image.")
+    ctx.send.assert_awaited_once_with("No text found in the image.")
 
 
 def test_intents_are_minimal():
@@ -312,7 +312,7 @@ def test_pinned_connection_uses_validated_ip_and_refuses_others(monkeypatch):
 
 def test_download_image_rejects_empty_redirect(monkeypatch):
     monkeypatch.setattr(commande_ai.requests, "get", lambda *a, **k: FakeResponse(status=302, location=" "))
-    with pytest.raises(ValueError, match="Redirection invalide"):
+    with pytest.raises(ValueError, match="Invalid redirect"):
         commande_ai.download_image("https://example.test/a.png")
 
 
@@ -324,7 +324,7 @@ def test_download_image_limits_redirects(monkeypatch):
         return FakeResponse(status=302, location=f"/hop{len(calls)}")
 
     monkeypatch.setattr(commande_ai.requests, "get", fake_get)
-    with pytest.raises(ValueError, match="Trop de redirections"):
+    with pytest.raises(ValueError, match="Too many redirects"):
         commande_ai.download_image("https://example.test/a.png")
     assert len(calls) == commande_ai.MAX_REDIRECTS + 1
 

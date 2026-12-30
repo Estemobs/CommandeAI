@@ -1,10 +1,10 @@
-# Sécurité
+# Security
 
-CommandeAI traite des images et les envoie à des services d'IA via `g4f`. Le token Discord ne doit jamais être commité.
+CommandeAI processes images and sends the extracted text to AI services through `g4f`. The Discord token must never be committed.
 
-## Signaler une vulnérabilité
+## Report a vulnerability
 
-- Ne publiez **pas** la vulnérabilité dans une issue publique.
-- Utilisez la [signalisation privée de vulnérabilité GitHub](https://github.com/Estemobs/CommandeAI/security/advisories) (Security tab → Report a vulnerability).
+- Do **not** publish the vulnerability in a public issue.
+- Use [GitHub's private vulnerability reporting](https://github.com/Estemobs/CommandeAI/security/advisories) (Security tab → Report a vulnerability).
 
-Vous recevrez un accusé de réception sous quelques jours. Merci de ne pas exploiter la faille et de donner un délai raisonnable avant toute divulgation.
+You will get a reply within a few days. Please do not exploit the flaw, and allow a reasonable delay before any disclosure.

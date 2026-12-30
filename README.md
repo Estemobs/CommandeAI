@@ -1,76 +1,75 @@
-# Bot AI Discord
+# Discord AI bot
 
-Ce bot Discord est conçu pour aider les utilisateurs avec des tâches liées à l'intelligence artificielle, en particulier le traitement d'images et la résolution de problèmes.
+This Discord bot helps with exercises: it reads the text of an image and asks an AI for the answers.
 
-## Fonctionnalités
+## Features
 
-- Extraire du texte à partir des images téléchargées sur Discord
-- Améliorer la qualité des images avant le traitement
-- Générer des réponses à des exercices mathématiques en utilisant g4f (sans clé API OpenAI)
-- Formater et afficher le texte extrait dans les messages Discord
+- Extract the text of images uploaded to Discord
+- Improve the image quality before processing
+- Generate answers to exercises with g4f (no OpenAI API key)
+- Format and show the extracted text in Discord messages
 
 ## Installation
 
-1. Créer et activer un environnement virtuel Python :
+1. Create and activate a Python virtual environment:
     ```bash
     python3 -m venv venv
     source venv/bin/activate
     ```
 
-2. Installez les dépendances requises :
+2. Install the required dependencies:
     ```bash
     pip install -r requirements.txt
     ```
-    Ce fichier inclut aussi les dépendances OCR (EasyOCR + PyTorch CPU) necessaires a la commande `.devoir`.
+    This file also includes the OCR dependencies (EasyOCR + PyTorch CPU) that the `.devoir` command needs.
 
-3. Créez un fichier `secrets.json` dans le même répertoire que ce script avec votre token de bot Discord (copiez `secrets.json.example` et remplacez le token) :
+3. Create a `secrets.json` file in the same folder as the script with your Discord bot token (copy `secrets.json.example` and replace the token):
     ```json
     {
-      "discord_bot_token": "Votre_TOKEN_BOT_ICI"
+      "discord_bot_token": "YOUR_BOT_TOKEN_HERE"
     }
     ```
 
-## Utilisation
+## Usage
 
-Pour démarrer le bot :
+To start the bot:
 ```
 python commande_ai.py
 ```
 
-Une fois en ligne, utilisez la commande suivante dans tout canal Discord où le bot a les permissions :
-`.devoir`
+Once it is online, use this command in any Discord channel where the bot has permissions:
+`.devoir` (French for "homework")
 
-Cela provoquera le bot à :
-1. Demander une image ou un lien vers une image
-2. Traiter l'image
-3. Extraire le texte de l'image
-4. Utiliser g4f pour générer des réponses à des exercices
-5. Afficher les résultats sous forme de messages Discord formatés
+The bot then:
+1. Asks for an image or a link to an image
+2. Processes the image
+3. Extracts the text of the image (the OCR model is set to French)
+4. Uses g4f to answer the exercises
+5. Shows the results as formatted Discord messages
 
 ## Tests
 
-Les tests unitaires se trouvent dans `tests/`. Ils ne nécessitent ni token Discord ni EasyOCR :
+The unit tests are in `tests/`. They need no Discord token; one of them needs EasyOCR, which `requirements.txt` installs:
 ```bash
-pip install pytest pillow
+pip install -r requirements.txt pytest
 python -m pytest tests/
 ```
 
-La CI (GitHub Actions) exécute flake8, `compileall` et pytest à chaque push/PR.
+The CI (GitHub Actions) runs flake8, `compileall` and pytest on every push and PR.
 
-## État du projet
+## Project status
 
-Version 1.1.0 — les fonctionnalités décrites ci-dessus sont livrées.
-Aucun ticket fonctionnel ouvert ; les mises à jour de dépendances sont automatisées par Renovate.
+Version 1.1.0: the features described above are available. Renovate automates the dependency updates.
 
-## Limites connues
+## Known limits
 
-- Le bot repose sur [`g4f`](https://github.com/xtekky/gpt4free) avec des providers gratuits non officiels (Yqcloud, G4FSpace, Pollinations — vérifiés le 4 décembre 2026). Aucun de ces providers n'est garanti stable : ils peuvent changer ou cesser de fonctionner sans préavis. Aucun token OpenAI n'est requis, mais la disponibilité des réponses IA en dépend.
-- Le bot demande `discord.Intents.all()`. Certains intents sont **privilégiés** côté Discord (notamment *Message Content Intent*). Activez-les dans le [Portail développeur Discord](https://discord.com/developers/applications) si le bot ne reçoit pas le contenu des messages.
+- The bot relies on [`g4f`](https://github.com/xtekky/gpt4free) with unofficial free providers (Yqcloud, G4FSpace, Pollinations; checked on 4 December 2026). None of them is guaranteed to be stable: they can change or stop working without notice. No OpenAI token is needed, but the AI answers depend on their availability.
+- The bot needs the privileged **Message Content** intent. Enable it in the [Discord developer portal](https://discord.com/developers/applications) if the bot does not receive the content of messages.
 
-## Contribution
+## Contributing
 
-Les contributions sont les bienvenues ! N'hésitez pas à soumettre une Pull Request.
+Contributions are welcome! Feel free to open a pull request.
 
-## Licence
+## License
 
-Ce projet est sous licence MIT. Voir le fichier [LICENSE](LICENSE) pour plus de détails.
+This project is under the MIT license. See [LICENSE](LICENSE) for details.
