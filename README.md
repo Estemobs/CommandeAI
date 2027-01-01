@@ -9,7 +9,19 @@ This Discord bot helps with exercises: it reads the text of an image and asks an
 - Generate answers to exercises with g4f (no OpenAI API key)
 - Format and show the extracted text in Discord messages
 
-## Installation
+## Quick start (Linux, macOS)
+
+1. Create a bot in the [Discord developer portal](https://discord.com/developers/applications), enable the **Message Content** intent, and copy its token.
+2. Download `CommandeAI-X.Y.Z.zip` from the latest release and unzip it.
+3. In the folder, run:
+
+   ```bash
+   ./start.sh
+   ```
+
+The script needs Python 3.13 or newer. It installs the dependencies (a large download: PyTorch and EasyOCR), asks for the token the first time, then starts the bot. Run it again to restart the bot.
+
+## Manual installation
 
 1. Create and activate a Python virtual environment:
     ```bash
@@ -59,7 +71,7 @@ The CI (GitHub Actions) runs flake8, `compileall` and pytest on every push and P
 
 ## Project status
 
-Version 1.1.0: the features described above are available. Renovate automates the dependency updates.
+The features described above are available. See [CHANGELOG.md](CHANGELOG.md) for the versions. Renovate automates the dependency updates.
 
 ## Known limits
 
