@@ -102,7 +102,10 @@ async def generate_ai_answer(prompt_text):
                 messages=[
                     {
                         "role": "user",
-                        "content": "Answer the following exercises or questions, in the language they are written in: " + prompt_text,
+                        "content": (
+                            "Answer the following exercises or questions, "
+                            "in the language they are written in: " + prompt_text
+                        ),
                     }
                 ],
             )
