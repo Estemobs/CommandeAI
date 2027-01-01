@@ -3,28 +3,10 @@
   "extends": [
     "config:recommended"
   ],
-  "automerge": true,
-  "automergeStrategy": "squash",
-  "platformAutomerge": true,
   "labels": [
     "dependencies"
   ],
   "packageRules": [
-    {
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "pin",
-        "digest"
-      ],
-      "automerge": true
-    },
-    {
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "automerge": false
-    },
     {
       "description": "sympy 1.14 requires mpmath<1.4",
       "matchPackageNames": [
