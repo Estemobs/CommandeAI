@@ -2,6 +2,10 @@
 
 One section per version, newest first. Each version has a matching `vX.Y.Z` tag.
 
+## Unreleased
+### Added
+- Docker files in `docker/`, moved from the docker-configs repository.
+
 ## 1.2.0 - 2027-01-01
 ### Added
 - `start.sh` installs the bot, asks for the Discord token and starts it (#96).

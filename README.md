@@ -46,6 +46,16 @@ The script needs Python 3.13 or newer. It installs the dependencies (a large dow
     }
     ```
 
+## Run with Docker
+
+The files are in `docker/`:
+```bash
+cd docker
+cp ../secrets.json.example secrets.json   # then put the token in it
+docker compose up -d --build
+```
+The container runs the `master` branch of the GitHub repository, looks for new commits every 10 minutes (`POLL_INTERVAL_SECONDS`) and restarts the bot when there are some.
+
 ## Usage
 
 To start the bot:
