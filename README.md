@@ -2,6 +2,10 @@
 
 This Discord bot helps with exercises: it reads the text of an image and asks an AI for the answers.
 
+![Example conversation: a member runs .devoir and sends the photo of an exercise; the bot shows the extracted text, then the answers](docs/images/devoir-example.png)
+
+*Example with demo data (illustration, not a screenshot). The AI can be wrong: check its answers.*
+
 ## Features
 
 - Extract the text of images uploaded to Discord
