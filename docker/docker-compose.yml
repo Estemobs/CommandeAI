@@ -1,0 +1,20 @@
+name: commandeai
+services:
+  commandeai:
+    build: .
+    container_name: commandeai
+    restart: unless-stopped
+    environment:
+      GITEM_REPO_URL: https://github.com/Estemobs/CommandeAI.git
+      GITEM_BRANCH: master
+      POLL_INTERVAL_SECONDS: "600"
+      BOT_SCRIPT: commande_ai.py
+      LIST_PATH: /app
+    volumes:
+      - ./secrets.json:/app/secrets.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/bot.pid && kill -0 \"$(cat /tmp/bot.pid)\" 2>/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
